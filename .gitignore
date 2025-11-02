@@ -1,0 +1,21 @@
+# Maven build output
+/target/
+
+# IDE directories
+/.idea/
+/.project
+/.classpath
+/.settings/
+/.vscode/
+
+# Logs and temp files
+/logs/
+/log/
+*.log
+
+# OS junk
+.DS_Store
+Thumbs.db
+
+# Scripts output
+*.iml

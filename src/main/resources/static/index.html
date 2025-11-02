@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🍯 Honeypot Security Dashboard</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            color: #f8fafc;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .dashboard {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        .header h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            background: linear-gradient(45deg, #fbbf24, #f59e0b);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .stat-card {
+            background: rgba(30, 41, 59, 0.6);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+            border-radius: 15px;
+            padding: 25px;
+            text-align: center;
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+
+        .stat-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+        }
+
+        .stat-number {
+            font-size: 2.5rem;
+            font-weight: bold;
+            color: #fbbf24;
+        }
+
+        .stat-label {
+            font-size: 1rem;
+            color: #94a3b8;
+            margin-top: 5px;
+        }
+
+        .events-section {
+            background: rgba(30, 41, 59, 0.6);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+            border-radius: 15px;
+            padding: 25px;
+        }
+
+        .section-title {
+            font-size: 1.5rem;
+            margin-bottom: 20px;
+            color: #fbbf24;
+        }
+
+        .event-item {
+            background: rgba(15, 23, 42, 0.5);
+            border: 1px solid rgba(148, 163, 184, 0.1);
+            border-radius: 10px;
+            padding: 15px;
+            margin-bottom: 15px;
+            transition: border-color 0.3s ease;
+        }
+
+        .event-item:hover {
+            border-color: rgba(251, 191, 36, 0.3);
+        }
+
+        .event-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+
+        .event-type {
+            color: #fbbf24;
+            font-weight: bold;
+        }
+
+        .event-time {
+            color: #94a3b8;
+            font-size: 0.9rem;
+        }
+
+        .event-details {
+            color: #cbd5e1;
+            font-size: 0.9rem;
+        }
+
+        .no-events {
+            text-align: center;
+            color: #94a3b8;
+            font-style: italic;
+            padding: 40px;
+        }
+
+        .status-indicator {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #10b981;
+            margin-right: 8px;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.5; }
+            100% { opacity: 1; }
+        }
+
+        .live-indicator {
+            font-size: 0.9rem;
+            color: #10b981;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-top: 10px;
+        }
+
+        .loading {
+            text-align: center;
+            color: #94a3b8;
+            padding: 40px;
+        }
+
+        .error {
+            text-align: center;
+            color: #ef4444;
+            padding: 40px;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        const EventItem = ({ event }) => (
+            <div className="event-item">
+                <div className="event-header">
+                    <span className="event-type">{event.method || 'Unknown'} {event.path || ''}</span>
+                    <span className="event-time">
+                        {new Date(event.timestamp).toLocaleString()}
+                    </span>
+                </div>
+                <div className="event-details">
+                    <strong>IP:</strong> {event.ip}<br/>
+                    <strong>User Agent:</strong> {event.userAgent}<br/>
+                    {event.payload && (
+                        <>
+                            <strong>Payload:</strong> {event.payload}
+                        </>
+                    )}
+                </div>
+            </div>
+        );
+
+        const StatCard = ({ number, label }) => (
+            <div className="stat-card">
+                <div className="stat-number">{number}</div>
+                <div className="stat-label">{label}</div>
+            </div>
+        );
+
+        const Dashboard = () => {
+            const [events, setEvents] = useState([]);
+            const [totalEvents, setTotalEvents] = useState(0);
+            const [loading, setLoading] = useState(true);
+            const [error, setError] = useState(null);
+
+            const fetchEvents = async () => {
+                try {
+                    const response = await fetch('/api/dashboard');
+                    if (!response.ok) {
+                        throw new Error('Failed to fetch dashboard data');
+                    }
+                    const data = await response.json();
+                    setEvents(data.recentEvents || []);
+                    setTotalEvents(data.totalEvents || 0);
+                    setError(null);
+                } catch (err) {
+                    setError(err.message);
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            useEffect(() => {
+                fetchEvents();
+                const interval = setInterval(fetchEvents, 5000); // Refresh every 5 seconds
+                return () => clearInterval(interval);
+            }, []);
+
+            if (loading) {
+                return (
+                    <div className="dashboard">
+                        <div className="loading">
+                            <h2>🍯 Loading Honeypot Dashboard...</h2>
+                        </div>
+                    </div>
+                );
+            }
+
+            if (error) {
+                return (
+                    <div className="dashboard">
+                        <div className="error">
+                            <h2>❌ Error: {error}</h2>
+                            <p>Unable to load dashboard data</p>
+                        </div>
+                    </div>
+                );
+            }
+
+            return (
+                <div className="dashboard">
+                    <div className="header">
+                        <h1>🍯 Honeypot Security Dashboard</h1>
+                        <div className="live-indicator">
+                            <span className="status-indicator"></span>
+                            Live Monitoring Active
+                        </div>
+                    </div>
+
+                    <div className="stats-grid">
+                        <StatCard number={totalEvents} label="Total Events Captured" />
+                        <StatCard number={events.length} label="Recent Events" />
+                        <StatCard number="🔍" label="Active Traps" />
+                        <StatCard number="🛡️" label="Security Level" />
+                    </div>
+
+                    <div className="events-section">
+                        <h2 className="section-title">📊 Recent Security Events</h2>
+                        
+                        {events.length > 0 ? (
+                            events.map((event, index) => (
+                                <EventItem key={index} event={event} />
+                            ))
+                        ) : (
+                            <div className="no-events">
+                                <p>🔒 No security events detected yet.</p>
+                                <p>The honeypot is actively monitoring for suspicious activity...</p>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        };
+
+        ReactDOM.render(<Dashboard />, document.getElementById('root'));
+    </script>
+</body>
+</html>
